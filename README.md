@@ -9,7 +9,7 @@ los datos mediante una tabla, un gráfico y un mapa.
 
 ## Aplicación publicada
 
-Enlace pendiente de publicación en shinyapps.io.
+https://kchweather.shinyapps.io/proyecto-final/
 
 ## Documento computacional
 
