@@ -22,7 +22,6 @@ las fechas analizadas.
 
 ## Declaración de uso de inteligencia artificial
 
-Se utilizó ChatGPT como apoyo para explicar, generar y depurar código
-en R, organizar la aplicación Shiny y revisar la redacción. El autor
-revisó el código y los resultados y es responsable de su comprensión
-y presentación.
+Para la elaboración de este trabajo se utilizó ChatGPT como apoyo en la explicación y corrección de código en R asi como para depurar código de la tabla interactiva, la creación de los gráficos y el mapa interactivo. Adicionalmente se utilizó para orientar la estructura del documento y mejorar la redacción de algunos apartados y hacer la lectura más fluida.
+
+La mayor parte del código que se utilizó en el proyecto se basa directamente en contenidos, paquetes y funciones trabajados durante el curso, sin embargo, hubo partes en donde el apoyo de la IA fue mayor, principalmente cuando se debian combinar los datos de los tres archivos y en la elabotación de los gráficos.
