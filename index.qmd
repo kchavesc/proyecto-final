@@ -1,0 +1,505 @@
+---
+title: "Temperaturas máximas y mínimas en estaciones meteorológicas de Costa Rica"
+author: "Kenneth Chaves Cruz"
+date: "2026-12-03"
+lang: es
+
+format:
+  html:
+    toc: true
+    embed-resources: true
+    code-fold: true
+
+execute:
+  message: false
+  warning: false
+---
+
+# Resumen
+Este trabajo analiza las temperaturas máximas y mínimas registradas en estaciones meteorológicas de Costa Rica durante tres fechas de 2026: el 17 de agosto, el 8 de septiembre y el 10 de octubre. Se utilizaron 289 registros preliminares proporcionados por el Instituto Meteorológico Nacional, que incluyen la ubicación de las estaciones, la región climática y las temperaturas en grados Celsius.
+
+Los datos se organizaron por fecha y se relacionaron espacialmente con una capa de provincias. Además, se elaboraron tablas, gráficos y mapas, y se desarrolló una aplicación interactiva para consultar los registros por fecha y región climática.
+
+El 17 de agosto, la mayor frecuencia de temperaturas máximas se encontró entre 30 y 32 °C. En septiembre y octubre, las barras más altas del histograma se ubicaron entre 24 y 28 °C. El Pacífico Norte presentó la temperatura máxima promedio más alta en las tres fechas.
+En cuanto a la distribución de los registros, Guanacaste concentró la mayor cantidad de estaciones y Heredia la menor.
+
+# Introducción
+La temperatura del aire es una de las variables registradas por las estaciones meteorológicas de superficie. Estas observaciones se utilizan para elaborar análisis y pronósticos del tiempo, así como para el seguimiento del clima (OMM, s. f.).
+
+En Costa Rica, factores como el relieve, la influencia oceánica y la circulación atmosférica contribuyen a las diferencias climáticas entre regiones (IMN, s. f.). La comparación de los registros de distintas estaciones permite describir algunas de esas diferencias para las fechas observadas.
+
+Este trabajo analiza datos preliminares de temperatura máxima y mínima de estaciones meteorológicas de Costa Rica para el 17 de agosto, el 8 de septiembre y el 10 de octubre de 2026. A partir de estos registros se desarrolló una aplicación interactiva para consultar las temperaturas por fecha y región climática, y visualizar la ubicación de las estaciones.
+
+El análisis busca responder las siguientes preguntas:
+
+1. ¿Cómo se distribuyen las temperaturas máximas registradas en las estaciones para cada fecha?
+
+2. ¿Cómo varía la temperatura máxima promedio entre las regiones climáticas en las fechas analizadas?
+
+3. ¿Qué relación se observa entre la temperatura máxima y la mínima de cada estación?
+
+4. ¿Cómo se distribuyen los registros de las estaciones disponibles entre las provincias de Costa Rica?
+
+# Datos y métodos
+
+Se analizaron 289 registros de temperatura correspondientes a tres fechas: 94 del 17 de agosto, 95 del 8 de septiembre y 100 del 10 de octubre de 2026. Cada registro incluye la estación, sus coordenadas, región climática, temperatura máxima, temperatura mínima y hora de toma de datos. Los archivos fueron proporcionados por el IMN y contienen datos preliminares (IMN, 2026).
+
+Los archivos de las tres fechas se encontraban en formato Excel. Para leerlos se utilizó el paquete readxl y se omitieron las primeras tres filas, que contienen información anterior a los nombres de las columnas. A cada conjunto se le agregó una fecha y luego se unieron los registros en una sola tabla.
+
+Para comparar las regiones climáticas se calculó el promedio de la temperatura máxima de las estaciones disponibles en cada fecha. También se elaboró un histograma para observar la distribución de las temperaturas máximas y un gráfico de dispersión para comparar las temperaturas mínimas y máximas de cada estación. Los promedios describen los registros disponibles y no son promedios climáticos.
+
+Para el análisis espacial se utilizó la capa de provincias del IGN, compuesta por siete entidades de tipo MULTIPOLYGON en CR-SIRGAS/CRTM05 (EPSG:8908). Las estaciones se representaron como puntos a partir de sus coordenadas; para estas se asumió WGS84 (EPSG:4326).
+
+## Carga de paquetes
+Se cargan los paquetes necesarios para importar, explorar y analizar los datos, y para crear tablas y gráficos interactivos.
+```{r}
+#| label: carga-paquetes-datos
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(sf)
+library(plotly)
+library(DT)
+library(readxl)
+library(leaflet)
+
+```
+## Importacion de los datos
+Los datos se cargan desde tres archivos de Excel disponibles en el repositorio del proyecto.
+```{r}
+#| label: carga-datos
+
+agosto <- read_excel(
+  "aplicacion/datos/temperatura_2026-08-17.xlsx",
+  skip = 3
+) |>
+  mutate(fecha = as.Date("2026-08-17"))
+
+septiembre <- read_excel(
+  "aplicacion/datos/temperatura_2026-09-08.xlsx",
+  skip = 3
+) |>
+  mutate(fecha = as.Date("2026-09-08"))
+
+octubre <- read_excel(
+  "aplicacion/datos/temperatura_2026-10-10.xlsx",
+  skip = 3
+) |>
+  mutate(fecha = as.Date("2026-10-10"))
+
+temperatura <- bind_rows(agosto, septiembre, octubre)
+```
+
+## Importación de las provincias
+Se importa la capa de provincias de Costa Rica del Instituto Geográfico Nacional (IGN), 
+disponible en el repositorio del curso.
+
+```{r}
+#| label: carga-provincias
+#| message: false
+
+provincias <- st_read(
+  "https://raw.githubusercontent.com/pf0953-programacionr/2026-ii/main/datos/provincias.gpkg",
+  quiet = TRUE
+)
+```
+
+## Capa de estaciones
+Las estaciones se representan como puntos a partir de sus coordenadas de longitud y latitud. 
+Para construir la capa se asumió que las coordenadas originales están en WGS84 (EPSG:4326).
+
+```{r}
+#| label: creacion-estaciones
+
+estaciones <- temperatura |>
+  filter(!is.na(Longitud), !is.na(Latitud)) |>
+  st_as_sf(coords = c("Longitud", "Latitud"), crs = 4326)
+
+nrow(estaciones)
+```
+
+## Transformación de coordenadas
+Se procede a transformar las estaciones a CRTM05 para que queden con el mismo sistema de referencia de la capa de provincias.
+
+```{r}
+#| label: transformacion-estaciones
+
+estaciones_crtm05 <- st_transform(estaciones, 8908)
+```
+
+
+## Identificar la provincia de cada estación
+
+A continuación se identifica la provincia en la que se ubica cada estación.
+
+```{r}
+#| label: union-estaciones-provincias
+
+# Relacionar estaciones y provincias
+estaciones_provincia <- st_join(estaciones_crtm05, provincias)
+
+# Identificar estaciones sin provincia
+faltantes <- which(is.na(estaciones_provincia$provincia))
+
+# Asignar la provincia más cercana a esos registros
+if (length(faltantes) > 0) {
+  cercanas <- st_nearest_feature(
+    estaciones_provincia[faltantes, ],
+    provincias
+  )
+
+  estaciones_provincia$provincia[faltantes] <-
+    provincias$provincia[cercanas]
+}
+```
+
+Las estaciones se relacionaron espacialmente con las provincias en CRTM05. Los registros de Herradura y Puntarenas, que quedaron fuera de los polígonos, se asignaron a la provincia más cercana, Puntarenas.
+
+## Aplicación web interactiva
+
+Se desarrolló una aplicación web con Shiny para consultar los datos de temperatura por fecha y región climática. La interfaz incluye dos controles de selección y una expresión reactiva que filtra los registros según las opciones elegidas. La @fig-aplicacion muestra los filtros y las salidas disponibles en
+la aplicación.
+
+Los resultados se presentan en una tabla interactiva, un gráfico de dispersión y un mapa de temperatura máxima. Además, una caja muestra la cantidad de estaciones correspondientes a la selección. Los puntos del mapa no se agrupan, para permitir la visualización de los colores
+de temperatura.
+
+La aplicación está disponible en:
+[Shiny](https://kchweather.shinyapps.io/proyecto-final/).
+
+![Interfaz de la aplicación para consultar temperaturas por fecha y región climática.](aplicacion.png){#fig-aplicacion}
+
+Los filtros de fecha y región climática permiten consultar un subconjunto de los registros sin modificar los archivos originales. La tabla facilita revisar los valores individuales; el gráfico de dispersión permite comparar las temperaturas mínima y máxima; y el mapa muestra la ubicación de las estaciones y su temperatura máxima. La caja de valor indica la cantidad de registros de la selección.
+
+# Resultados
+
+## Distribución de las estaciones por provincia
+
+A continuación se muestra la distribución de las estaciones asociadas a cada
+provincias de acuerdo a las diferentes ferchas.
+
+```{r}
+
+#| label: tbl-estaciones-provincias
+#| tbl-cap: "Cantidad de registros de estaciones por provincia y fecha."
+conteo_provincias <- estaciones_provincia |>
+  st_drop_geometry() |>
+  group_by(fecha, provincia) |>
+  summarize(estaciones = n(), .groups = "drop")
+tabla_provincias <- conteo_provincias |>
+  mutate(
+    fecha = case_when(
+      fecha == as.Date("2026-08-17") ~ "17 de agosto",
+      fecha == as.Date("2026-09-08") ~ "8 de septiembre",
+      fecha == as.Date("2026-10-10") ~ "10 de octubre"
+    )
+  ) |>
+  tidyr::pivot_wider(
+    names_from = fecha,
+    values_from = estaciones
+  ) |>
+  rename(Provincia = provincia)
+
+knitr::kable(tabla_provincias)
+
+```
+Guanacaste presentó la mayor cantidad de estaciones en las tres fechas, con entre 22 y 25 registros, mientras que Heredia presentó la menor cantidad, con entre 4 y 5. Puntarenas y San José mantuvieron el mismo número de registros en las tres fechas, con 16 y 14, respectivamente. Estas cantidades corresponden a los registros disponibles en cada archivo.
+
+## Tabla interactiva
+La siguiente tabla presenta las temperaturas máximas y mínimas registradas en las estaciones meteorológicas, junto con su ubicación, región climática y hora de toma de datos.
+```{r}
+#| label: datatable
+# El siguiente código crea la tabla interactiva y me permite asignar los 
+# nombres en español, ya que por defecto los muestra en inglés 
+datatable(
+  temperatura,
+  rownames = FALSE,
+  options = list(
+    language = list(
+      search = "Buscar:",
+      lengthMenu = "Mostrar _MENU_ registros",
+      info = "Mostrando _START_ a _END_ de _TOTAL_ registros",
+      infoEmpty = "No hay registros disponibles",
+      infoFiltered = "(filtrado de _MAX_ registros)",
+      zeroRecords = "No se encontraron registros",
+      paginate = list(
+        previous = "Anterior",
+        `next` = "Siguiente"
+      )
+    )
+  )
+) |> # Las siguientes lineas permiten definir la cantidad de decimales
+  formatRound(
+    columns = c("Longitud", "Latitud"),
+    digits = 3,
+    mark = ".",
+    dec.mark = ","
+  ) |>
+  formatRound(
+    columns = c("Temperatura Máxima (°C)", "Temperatura Mínima (°C)"),
+    digits = 1,
+    mark = ".",
+    dec.mark = ","
+  )
+```
+
+
+## Gráficos y mapas
+Se generan un histograma, un gráfico de barras, uno de dispersión interactivo, un mapa con la ubicación de las estaciones y un mapa interactivo..
+
+### Histograma
+
+El siguiente histograma muestra la distribución de las temperaturas máximas registradas en las estaciones meteorológicas del país. 
+
+
+```{r}
+#| label: fig-histograma
+#| fig-cap: "Distribución de las temperaturas máximas por fecha."
+
+ggplot(temperatura, aes(x = `Temperatura Máxima (°C)`)) +
+  geom_histogram(
+    binwidth = 2,
+    boundary = 0,
+    fill = "steelblue",
+    color = "black"
+  ) +
+  facet_wrap(~fecha) +
+  labs(
+    title = "Distribución de la temperatura máxima por estación",
+    x = "Temperatura máxima (°C)",
+    y = "Número de estaciones",
+    caption = "Fuente: IMN."
+  ) +
+  theme_minimal()
+```
+La distribución de la temperatura máxima varió entre las tres fechas. El 17 de agosto, la mayor frecuencia se concentró entre 30 y 32 °C. El 8 de septiembre y el 10 de octubre, las barras más altas se ubicaron entre 24 y 28 °C. En las tres fechas se presentaron estaciones con temperaturas inferiores al grupo principal.
+
+### Gráfico de barras
+El siguiente gráfico de barras muestra el promedio de la temperatura máxima por región climática, para realizarlo es primordial calcular el promedio primeramente.
+```{r}
+#| label: promedio-regiones
+# El siguiente código agrupa las regiones climáticas y calcula el valor 
+#promedio de la tempet\ratura máxima
+promedio_regiones <- temperatura |>
+  filter(!is.na(`Región Climática`)) |>
+  group_by(fecha, `Región Climática`) |>
+  summarize(
+    temperatura_promedio = mean(`Temperatura Máxima (°C)`, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+Una vez obtenido el promedio se procede a graficar los datos.
+
+```{r}
+#| label: fig-barras-regiones
+#| fig-cap: "Gráfico de temperatura máxima promedio por región."
+ggplot(
+  promedio_regiones,
+  aes(
+    x = reorder(`Región Climática`, temperatura_promedio),
+    y = temperatura_promedio
+  )
+) +
+  geom_col(fill = "steelblue", color = "black") +
+  coord_flip() +
+  facet_wrap(~fecha) +
+  labs(
+    title = "Temperatura máxima promedio por región climática",
+    x = "Región climática",
+    y = "Temperatura máxima promedio (°C)",
+    caption = "Fuente: IMN."
+  ) +
+  theme_minimal()
+```
+El Pacífico Norte presentó la temperatura máxima promedio más alta en las tres fechas, mientras que el Valle Central registró la más baja. Los promedios de agosto fueron mayores que los de septiembre y octubre en todas las regiones. Estos valores corresponden a las estaciones disponibles en cada fecha.
+
+## Dispersión interactivo
+ El siguiente es un gráfico de dispersión interactivo. Cada punto representaría una estación; al colocar el cursor encima, se muestran su nombre, región y temperaturas máxima y mínima.
+ 
+```{r}
+#| label: fig-dispersion-temperatura
+#| fig-cap: "Gráfico de dispersión temperatura máxima vs mínima."
+grafico_dispersion <- ggplot(
+  temperatura,
+  aes(
+    x = `Temperatura Mínima (°C)`,
+    y = `Temperatura Máxima (°C)`,
+    text = paste( # aqui se define el nombre de las etiquetas y el valor 
+                 # que va a mostrar
+      "Estación:", Estación,
+      "<br>Región:", `Región Climática`,
+      "<br>Temperatura mínima:", `Temperatura Mínima (°C)`, "°C",
+      "<br>Temperatura máxima:", `Temperatura Máxima (°C)`, "°C",
+      "<br>Fecha:", fecha
+    )
+  )
+) +
+  geom_point(color = "steelblue", size = 2, alpha = 0.8) + facet_wrap(~fecha) + 
+  labs(
+    title = "Temperaturas máxima y mínima por estación",
+    x = "Temperatura mínima (°C)",
+    y = "Temperatura máxima (°C)",
+    caption = "Fuente: Instituto Meteorológico Nacional."
+  )
+ 
+ggplotly(grafico_dispersion, tooltip = "text") |>
+  config(displaylogo = FALSE, locale = "es")
+```
+
+En las tres fechas se observa una relación positiva entre la temperatura mínima y la máxima: las estaciones con mínimas más altas tienden a presentar máximas más altas. La dispersión es mayor
+el 17 de agosto, mientras que el 8 de septiembre los puntos se agrupan más cerca de una línea.
+
+## Mapa de ubicación de las estaciones meteorológicas
+El siguiente mapa muestra la ubicación de las estaciones meteorológicas.
+
+```{r}
+#| label: fig-estaciones-provincias
+#| fig-cap: "Ubicación de las estaciones meteorológicas y límites provinciales de Costa Rica."
+
+ggplot() +
+  geom_sf(
+    data = provincias,
+    fill = "grey95",
+    color = "grey50"
+  ) +
+  geom_sf(
+  data = estaciones_crtm05,
+  aes(color = "Estaciones meteorológicas"),
+  size = 1.5,
+  alpha = 0.8
+) +
+scale_color_manual(
+  name = "Simbología",
+  values = c("Estaciones meteorológicas" = "blue")
+) + # la siguiente parte establece limites de latitud y longitud para que la Isla del Coco no se incluya en mapa.
+  coord_sf( 
+  crs = st_crs(8908),
+  default_crs = st_crs(4326),
+  xlim = c(-86, -82.5),
+  ylim = c(8, 11.3)
+) +
+  labs(
+    title = "Ubicación de las estaciones meteorológicas",
+    caption = "Fuentes: IMN (estaciones) e IGN (provincias)."
+  ) +
+  theme_minimal()
+```
+
+El mapa muestra la ubicación de las estaciones meteorológicas incluidas en el archivo. Se observa una mayor agrupación de puntos en el centro del país y en el noroeste, mientras que en otras zonas las estaciones aparecen más dispersas. La vista se limita al territorio continental de Costa Rica.
+
+## Temperatura máxima
+
+El siguiente mapa muestra la temperatura máxima de cada estación. Al colocar el mouse sobre el punto se puede 
+consultar el nombre de la estación y su temperatura.
+
+```{r}
+#| label: prepara-mapa-temperatura
+
+estaciones_mapa <- estaciones |>
+  filter(!is.na(`Temperatura Máxima (°C)`))
+
+colores_temperatura <- colorNumeric(
+  palette = "YlOrRd",
+  domain = estaciones_mapa$`Temperatura Máxima (°C)`
+)
+```
+
+
+```{r}
+#| label: fig-mapa-temperatura
+#| fig-cap: "Temperatura máxima por estación."
+
+leaflet() |>
+  addProviderTiles(providers$OpenStreetMap) |>
+
+  addCircleMarkers(
+    data = filter(estaciones_mapa, fecha == as.Date("2026-08-17")),
+    group = "17 de agosto",
+    color = ~colores_temperatura(`Temperatura Máxima (°C)`),
+    radius = 5, stroke = FALSE, fillOpacity = 0.8,
+    label = ~paste(Estación, "-", `Temperatura Máxima (°C)`, "°C")
+  ) |>
+
+  addCircleMarkers(
+    data = filter(estaciones_mapa, fecha == as.Date("2026-09-08")),
+    group = "8 de septiembre",
+    color = ~colores_temperatura(`Temperatura Máxima (°C)`),
+    radius = 5, stroke = FALSE, fillOpacity = 0.8,
+    label = ~paste(Estación, "-", `Temperatura Máxima (°C)`, "°C")
+  ) |>
+
+  addCircleMarkers(
+    data = filter(estaciones_mapa, fecha == as.Date("2026-10-10")),
+    group = "10 de octubre",
+    color = ~colores_temperatura(`Temperatura Máxima (°C)`),
+    radius = 5, stroke = FALSE, fillOpacity = 0.8,
+    label = ~paste(Estación, "-", `Temperatura Máxima (°C)`, "°C")
+  ) |>
+
+  hideGroup("8 de septiembre") |>
+  hideGroup("10 de octubre") |>
+  addLayersControl(
+    baseGroups = c("17 de agosto", "8 de septiembre", "10 de octubre"),
+    options = layersControlOptions(collapsed = FALSE)
+) |>
+
+  addLegend(
+    pal = colores_temperatura,
+    values = estaciones_mapa$`Temperatura Máxima (°C)`,
+    title = "Temperatura máxima (°C)"
+  ) |>
+  addScaleBar(position = "bottomleft")
+```
+
+El mapa muestra las temperaturas máximas registradas en las estaciones para cada fecha. El selector permite comparar la ubicación y los valores mediante una escala de colores común. Los resultados corresponden a las estaciones disponibles y tienen carácter preliminar.
+Fuente de los datos: Instituto Meteorológico Nacional (IMN).
+
+
+# Discusión y conclusiones
+
+Las temperaturas máximas registradas variaron entre las fechas y
+regiones analizadas. El 17 de agosto se observó una mayor frecuencia
+de valores entre 30 y 32 °C. En septiembre y octubre, las barras
+más altas del histograma se ubicaron entre 24 y 28 °C. En las tres
+fechas, el Pacífico Norte presentó la temperatura máxima promedio
+más alta entre las regiones representadas.
+
+En cuanto a la distribución espacial, Guanacaste presentó la mayor
+cantidad de estaciones asociadas en las tres fechas, mientras que
+Heredia presentó la menor. Herradura y Puntarenas se asignaron a
+Puntarenas mediante el polígono provincial más cercano, por lo que
+esa asignación debe considerarse aproximada.
+
+En las tres fechas se observa una relación positiva entre las temperaturas 
+mínimas y máximas: las estaciones con mínimas más altas tienden a presentar 
+también máximas más altas. La dispersión de los puntos es mayor el 17 de agosto, 
+mientras que el 8 de septiembre los valores se agrupan más cerca de una línea. 
+Esta relación es descriptiva y no establece una causa.
+
+Los datos son preliminares y corresponden a tres fechas, por lo que no permiten caracterizar el clima de las regiones. La cantidad y ubicación de las estaciones también varían entre archivos, y se asumió WGS84 como sistema original de sus coordenadas.
+
+La aplicación permite consultar los registros por fecha y región
+climática mediante una tabla, un gráfico y un mapa. Como mejoras,
+se podría incorporar más fechas, realizar otro mapa para las minimas
+y revisar la ubicación de las estaciones que no coincidieron con los 
+polígonos provinciales.
+
+
+# Referencias
+Instituto Geográfico Nacional. (s. f.). Provincias de Costa Rica [Conjunto de datos geoespaciales]. Repositorio del curso PF-0953 Programación en R. https://raw.githubusercontent.com/pf0953-programacionr/2026-ii/main/datos/provincias.gpkg
+
+Instituto Meteorológico Nacional. (s. f.). El clima y las regiones climáticas de Costa Rica. https://www.imn.ac.cr/documents/10179/31165/clima-regiones-climat.pdf
+
+Organización Meteorológica Mundial. (s. f.). Global Observing System (GOS). 
+https://wmo.int/activities/global-observing-system-gos/global-observing-system-gos
+
+Instituto Meteorológico Nacional. (2026). *Registros preliminares de temperatura de estaciones meteorológicas de Costa Rica para el 17 de agosto, el 8 de septiembre y el 10 de octubre de 2026*
+[Conjunto de datos proporcionado directamente].
+
+# Declaración de uso de IA
+Para la elaboración de este trabajo se utilizó ChatGPT como apoyo en la explicación y corrección de código en R asi como para depurar código de la tabla interactiva, la creación de los gráficos y el mapa interactivo. Adicionalmente se utilizó para orientar la estructura del documento y mejorar la redacción de algunos apartados y hacer la lectura más fluida. 
+
+La mayor parte del código que se utilizó en el proyecto se basa directamente en contenidos, paquetes y funciones trabajados durante el curso, sin embargo, hubo partes en donde el apoyo 
+de la IA fue mayor, principalmente cuando se debian combinar los datos de los tres archivos
+y en la elabotación de los gráficos.
