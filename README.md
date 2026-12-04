@@ -12,7 +12,7 @@ https://kchweather.shinyapps.io/proyecto-final/
 
 ## Documento computacional
 
-Enlace pendiente de publicación en GitHub Pages.
+https://kchavesc.github.io/proyecto-final/
 
 ## Fuente de los datos
 
